@@ -577,3 +577,30 @@ Slouží i jako podklad pro příspěvky na GitHub.
   výpadku v journalu.
 - **Ověřeno:** `cargo test --all` (43 testů), `tests/netns.sh` 325/325 PASS,
   balíček `spojka-0.1.0-3` nainstalován, `spojkad.service` active.
+
+## 2026-12-29 — qBittorrent: uTP obchází spojku přes SO_BINDTODEVICE, TCP-only pomohlo
+
+- **Symptom:** uživatel viděl u qBittorrentu většinu dat přes Wi-Fi, i když
+  conntrack marky flow na portu 54153 byly ~50/50 (257/258) a `nft` počítadla
+  ukazovala čistý RX Wi-Fi ~259 MB vs mobil ~30 MB (~90/10). API/Steam TCP
+  přitom obě linky využívaly.
+- **Příčina:** libtorrent binduje UDP listen sockety na konkrétní rozhraní
+  (`192.168.88.19%wlan7:54153`, `10.88.157.148%enp0s18f2u4:54153`), tj.
+  `SO_BINDTODEVICE`. Ověřeno testem socketu s `SO_BINDTODEVICE` + `SO_MARK`:
+  `ip route get 1.1.1.1 mark 0x102 oif wlan7` → fallback do `main` → wlan7.
+  Mark tedy u takto svázaných socketů egress nepřepne (u obou kombinací
+  mark/rozhraní projde jen přes svázané rozhraní). uTP provoz jde z těchto
+  socketů, takže nft mark ho neřídí; rozhoduje volba rozhraní v libtorrentu.
+- **Pozn.:** ruční zápis `Session\BTProtocol=1` do `qBittorrent.conf`
+  nefunguje (QSettings čte enum jako název); přes GUI (Předvolby → Připojení →
+  Protokol připojení k peerům = TCP) qBittorrent zapíše
+  `Session\BTProtocol=TCP`. Po pouhém přepnutí v GUI zůstávají otevřené staré
+  uTP spoje, chce to restart qBittorrentu.
+- **Řešení:** qBittorrent přepnut na TCP-only (po restartu). Odchozí TCP
+  sockety nejsou vázané na device, takže mark + masquerade fungují (reply dst
+  v conntracku odpovídá lince podle marku: 35× 257 → Wi-Fi, 34× 258 → mobil).
+- **Výsledek TCP-only (2× 60 s):** RX Wi-Fi 31,0 MB + mobil 12,3 MB (72/28),
+  ~360 KB/s průměr; předtím uTP ~153 KB/s a ~81/19. Mobil má vyšší latenci
+  (ping 67 ms avg vs 16 ms Wi-Fi), takže poměr není přesně 50/50.
+- **Úklid:** pomocná nft tabulka `inet diagc` po měření smazána; qBittorrent
+  nechán běžet s torrentem GTA VI.

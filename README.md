@@ -102,7 +102,13 @@ aria2c -d /where/to/save -i list.txt -c -j1 -x4 -s4 -k1M \
 
 This is the easiest case: torrents open **many connections to different
 peers**, and every new connection picks a link, so traffic spreads on its own.
-No special client setting is needed.
+
+One qBittorrent setting matters: libtorrent binds its uTP/UDP sockets to
+individual interfaces (`SO_BINDTODEVICE`), so those sockets ignore the fwmark
+and almost all traffic can end up on one link. Set
+**Preferences → Connection → Peer connection protocol** to **TCP** (not
+"TCP and μTP") and restart qBittorrent. TCP connections are not pinned to a
+device and balance across both links normally.
 
 Things to keep in mind:
 - Balancing is per connection, not exactly 50/50 of bytes — it depends on how
@@ -142,7 +148,8 @@ Measured on the host (Wi-Fi `wlan7` + USB tethering `enp0s18f2u4`, both
 | Client | What was running | Wi-Fi RX | Mobile RX | Notes |
 |---|---|---|---|---|
 | `aria2c -x4 -s4` | one Hugging Face file | 52.3 MB | 32.2 MB | 60 s, both links busy |
-| qBittorrent 5.3.1 | torrent (uTP peers) | 5.6 MB | 2.7 MB | 10 s sample, ~3200 peer flows split 1613/1605 |
+| qBittorrent 5.3.1, TCP only | torrent, 120 s | 31.0 MB | 12.3 MB | ~360 KB/s, 69 TCP flows split 35/34 |
+| qBittorrent 5.3.1, TCP + μTP | torrent, 120 s | 14.9 MB | 3.5 MB | uTP sockets pinned to device, ~81/19 |
 | Steam | Stumble Guys update | ~1.0 MB/s | ~0.35 MB/s | 26 HTTPS connections split 20/6 |
 
 Two things that look alarming but are normal:
@@ -150,7 +157,9 @@ Two things that look alarming but are normal:
   the traffic actually leaves over Wi-Fi. The source IP is picked from the
   `main` table at `connect()` time, then nftables marks the connection and
   masquerade rewrites the source to the real egress link. Traffic counters on
-  both interfaces show the split.
+  both interfaces show the split. The exception is sockets explicitly bound to
+  a device (`SO_BINDTODEVICE`, e.g. qBittorrent's uTP sockets): those always
+  leave via the bound device regardless of fwmark.
 - A single long-lived connection (one speed test, one video stream, one
   un-ranged download) always uses one link. Only apps that open multiple
   connections (Steam, torrents, aria2c `-x4`, browsers) get both.
