@@ -134,6 +134,32 @@ assigned to one link. Local networks (192.168.x.x, 10.x.x.x, loopback) always
 go through the system `main` table. IPv6 is rejected while Spojka is active,
 so applications need an IPv4 fallback.
 
+## Real-world test results
+
+Measured on the host (Wi-Fi `wlan7` + USB tethering `enp0s18f2u4`, both
+`active`) while downloading real files:
+
+| Client | What was running | Wi-Fi RX | Mobile RX | Notes |
+|---|---|---|---|---|
+| `aria2c -x4 -s4` | one Hugging Face file | 52.3 MB | 32.2 MB | 60 s, both links busy |
+| qBittorrent 5.3.1 | torrent (uTP peers) | 5.6 MB | 2.7 MB | 10 s sample, ~3200 peer flows split 1613/1605 |
+| Steam | Stumble Guys update | ~1.0 MB/s | ~0.35 MB/s | 26 HTTPS connections split 20/6 |
+
+Two things that look alarming but are normal:
+- `ss -tp` may show every Steam socket with the **mobile** local IP even when
+  the traffic actually leaves over Wi-Fi. The source IP is picked from the
+  `main` table at `connect()` time, then nftables marks the connection and
+  masquerade rewrites the source to the real egress link. Traffic counters on
+  both interfaces show the split.
+- A single long-lived connection (one speed test, one video stream, one
+  un-ranged download) always uses one link. Only apps that open multiple
+  connections (Steam, torrents, aria2c `-x4`, browsers) get both.
+
+During heavy downloads a busy link can lose a SYN packet; Linux retries it
+after ~1 s. The health probe timeout is 2.5 s, so a busy link is not falsely
+declared dead (earlier 1 s timeout occasionally killed all connections on the
+mobile link during Steam/qBittorrent downloads).
+
 ## How it works (in plain words)
 
 There are three small building blocks in the kernel:
@@ -172,7 +198,7 @@ root):
 ```bash
 cd ~/spojka
 makepkg -f
-sudo pacman -U spojka-0.1.0-2-x86_64.pkg.tar.zst
+sudo pacman -U spojka-0.1.0-3-x86_64.pkg.tar.zst
 ```
 
 The package installs:

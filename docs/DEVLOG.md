@@ -548,3 +548,32 @@ Slouží i jako podklad pro příspěvky na GitHub.
   s `0x00000101`, ne jen mapu — při diagnostice pozor), 6 paralelních
   `curl https://api.ipify.org` dalo 3× domácí IP `203.0.113.10` (wlan7)
   a 3× mobilní `198.51.100.20` (enp0s18f2u4).
+
+## 2026-12-29 — test reálných klientů (Steam, qBittorrent, aria2c) + falešné výpadky linky
+
+- **Test splitování:** 200 nových TCP spojení (100 sériově + 100 paralelně)
+  dalo přesně 100× mark 257 a 100× mark 258. Při skutečném stahování:
+  - `aria2c` s uživatelským příkazem (`-i .download.list -x4 -s4 ...`):
+    za 60 s RX Wi-Fi 52,3 MB + mobil 32,2 MB, obě linky vytížené.
+  - qBittorrent 5.3.1 (torrent GTA VI, uTP/UDP): za 10 s RX 5,65 MB Wi-Fi
+    + 2,69 MB mobil; ~3200 conntrack flow pro port 54153 rozděleno
+    1613 (mark 257) / 1605 (mark 258). Torrent předtím stál jen proto, že byl
+    v qBittorrentu pozastavený, ne kvůli spojce.
+  - Steam (update Stumble Guys): 26 HTTPS spojení, 20 s markem 257 (Wi-Fi)
+    a 6 s markem 258 (mobil), reálné RX ~1,0 MB/s Wi-Fi + ~0,35 MB/s mobil
+    (odpovídalo ~11,7 Mbps hlášeným Steamem). `ss -tp` přitom ukazoval všechny
+    sockety s mobilní lokální IP — source IP se vybírá z `main` tabulky při
+    `connect()` a nft masquerade ji přepíše na skutečnou odchozí linku.
+- **Objevený problém:** během stahování přes obě linky spojkad každých
+  ~70–85 s hlásil `link mobile failed health checks` a zabil 7–113 spojení
+  (Steam pak hlásil `chunk download failures` a pozastavil update). Průběžné
+  měření TCP connect na 1.1.1.1:443/8.8.8.8:443 přes obě linky ukázalo
+  občasné ~1,02–1,06 s latence (ztracený SYN → retransmise po 1 s), zatímco
+  `probe_timeout` byl `interval.min(1000 ms)` = přesně 1 s. Tři po sobě jdoucí
+  probe tak vypršely na zdravé lince.
+- **Oprava:** `probe_timeout = interval.min(2500 ms)` (`crates/spojkad/src/main.rs`);
+  `pkgrel=3` a README na `spojka-0.1.0-3`. Po přebuildování a restartu služby
+  proběhl 60s `aria2c` test (RX 52,3 / 32,2 MB) bez jediného falešného
+  výpadku v journalu.
+- **Ověřeno:** `cargo test --all` (43 testů), `tests/netns.sh` 325/325 PASS,
+  balíček `spojka-0.1.0-3` nainstalován, `spojkad.service` active.

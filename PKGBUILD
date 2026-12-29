@@ -4,7 +4,7 @@
 # source=("git+https://...") and build in "$srcdir/$pkgname".
 pkgname=spojka
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc="Bond home Wi-Fi and mobile data links per-connection (policy routing + nftables)"
 arch=('x86_64')
 license=('MIT')

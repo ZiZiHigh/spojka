@@ -207,7 +207,9 @@ impl Daemon {
             installed: false,
             present_ids: Vec::new(),
             nft_active: None,
-            probe_timeout: interval.min(Duration::from_millis(1000)),
+            // Under load a lost SYN is retried after ~1 s; a 1 s timeout
+            // declared busy links dead and killed all their connections.
+            probe_timeout: interval.min(Duration::from_millis(2500)),
         }
     }
 
