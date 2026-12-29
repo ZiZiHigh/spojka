@@ -1,0 +1,22 @@
+[Unit]
+Description=Spojka multi-link bonding daemon
+Documentation=file:///usr/share/doc/spojka/README.md
+After=network.target iwd.service systemd-networkd.service
+Wants=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/spojkad --config /etc/spojka/spojka.conf
+ExecStopPost=/usr/bin/spojkad --cleanup
+Restart=on-failure
+RestartSec=2
+# systemd creates /run/spojka as root:spojka 2775 (socket 0660 root:spojka).
+RuntimeDirectory=spojka
+RuntimeDirectoryMode=2775
+Group=spojka
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

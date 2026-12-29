@@ -1,0 +1,383 @@
+component AppButton inherits Rectangle {
+    in property <string> label;
+    in property <color> bg;
+    in property <color> fg;
+    in property <bool> bold: false;
+    in property <length> font-size: 14px;
+    callback clicked();
+
+    height: 40px;
+    border-radius: 12px;
+    background: root.bg;
+
+    Text {
+        text: root.label;
+        color: root.fg;
+        font-size: root.font-size;
+        font-weight: root.bold ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component LinkCard inherits Rectangle {
+    in property <string> title;
+    in property <string> state-label;
+    in property <string> detail;
+    in property <string> rates;
+    in property <string> usage;
+    in property <bool> online: false;
+    in property <bool> present: false;
+    in property <color> card-color;
+    in property <color> fg;
+    in property <color> muted;
+    in property <color> ok;
+    in property <color> accent;
+
+    height: 108px;
+    border-radius: 14px;
+    background: root.card-color;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 5px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: root.online ? root.ok : (root.present ? root.accent : root.muted);
+            }
+            Text {
+                text: root.title;
+                color: root.fg;
+                font-size: 16px;
+                font-weight: 700;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.state-label;
+                color: root.online ? root.ok : root.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: root.detail;
+            color: root.muted;
+            font-size: 12px;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: root.rates;
+                color: root.fg;
+                font-size: 13px;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.usage;
+                color: root.muted;
+                font-size: 12px;
+            }
+        }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Spojka";
+    width: 380px;
+    height: 560px;
+    default-font-size: 14px;
+
+    in-out property <bool> light: false;
+    in-out property <bool> daemon-ok: false;
+    in-out property <bool> enabled: false;
+    in-out property <bool> applied: false;
+    in-out property <string> mode: "both";
+    in-out property <string> status-line: "Démon neběží";
+    in-out property <string> total-speed: "↓ 0 B/s  ↑ 0 B/s";
+    in-out property <string> graph-commands: "M 0 40 L 300 40";
+
+    in-out property <string> wifi-state: "nepřítomná";
+    in-out property <string> wifi-detail: "—";
+    in-out property <string> wifi-rates: "↓ 0 B/s  ↑ 0 B/s";
+    in-out property <string> wifi-usage: "0 B";
+    in-out property <bool> wifi-online: false;
+    in-out property <bool> wifi-present: false;
+
+    in-out property <string> mobile-state: "nepřítomná";
+    in-out property <string> mobile-detail: "—";
+    in-out property <string> mobile-rates: "↓ 0 B/s  ↑ 0 B/s";
+    in-out property <string> mobile-usage: "0 B";
+    in-out property <bool> mobile-online: false;
+    in-out property <bool> mobile-present: false;
+
+    in-out property <bool> confirm-leave: false;
+
+    callback connect-clicked();
+    callback mode-clicked(string);
+    callback leave-clicked(string);
+
+    property <color> bg: light ? #f4f5f7 : #14161a;
+    property <color> card: light ? #ffffff : #1e222a;
+    property <color> fg: light ? #1d2129 : #f2f4f8;
+    property <color> muted: light ? #6b7280 : #9aa3b2;
+    property <color> accent: #4f8cff;
+    property <color> ok: #34c759;
+    property <color> chip: light ? #e8ebf0 : #272c36;
+    property <color> chip-fg: light ? #374151 : #d7dce6;
+
+    background: root.bg;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "Spojka";
+                color: root.fg;
+                font-size: 22px;
+                font-weight: 700;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.status-line;
+                color: root.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            height: 112px;
+            border-radius: 14px;
+            background: root.card;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Celková rychlost";
+                        color: root.muted;
+                        font-size: 12px;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        text: root.total-speed;
+                        color: root.fg;
+                        font-size: 14px;
+                        font-weight: 700;
+                    }
+                }
+                Path {
+                    width: 100%;
+                    height: 46px;
+                    viewbox-width: 300;
+                    viewbox-height: 40;
+                    clip: true;
+                    commands: root.graph-commands;
+                    stroke: root.accent;
+                    stroke-width: 2px;
+                    fill: transparent;
+                }
+            }
+        }
+
+        LinkCard {
+            title: "Wi-Fi";
+            state-label: root.wifi-state;
+            detail: root.wifi-detail;
+            rates: root.wifi-rates;
+            usage: root.wifi-usage;
+            online: root.wifi-online;
+            present: root.wifi-present;
+            card-color: root.card;
+            fg: root.fg;
+            muted: root.muted;
+            ok: root.ok;
+            accent: root.accent;
+        }
+
+        LinkCard {
+            title: "Mobil";
+            state-label: root.mobile-state;
+            detail: root.mobile-detail;
+            rates: root.mobile-rates;
+            usage: root.mobile-usage;
+            online: root.mobile-online;
+            present: root.mobile-present;
+            card-color: root.card;
+            fg: root.fg;
+            muted: root.muted;
+            ok: root.ok;
+            accent: root.accent;
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+
+            Rectangle {
+                height: 32px;
+                border-radius: 16px;
+                background: root.mode == "both" ? root.accent : root.chip;
+                Text {
+                    text: "Obě";
+                    color: root.mode == "both" ? white : root.chip-fg;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.mode-clicked("both"); }
+                }
+            }
+            Rectangle {
+                height: 32px;
+                border-radius: 16px;
+                background: root.mode == "backup" ? root.accent : root.chip;
+                Text {
+                    text: "Záloha";
+                    color: root.mode == "backup" ? white : root.chip-fg;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.mode-clicked("backup"); }
+                }
+            }
+            Rectangle {
+                height: 32px;
+                border-radius: 16px;
+                background: root.mode == "wifi" ? root.accent : root.chip;
+                Text {
+                    text: "Wi-Fi";
+                    color: root.mode == "wifi" ? white : root.chip-fg;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.mode-clicked("wifi"); }
+                }
+            }
+            Rectangle {
+                height: 32px;
+                border-radius: 16px;
+                background: root.mode == "mobile" ? root.accent : root.chip;
+                Text {
+                    text: "Data";
+                    color: root.mode == "mobile" ? white : root.chip-fg;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.mode-clicked("mobile"); }
+                }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        AppButton {
+            label: root.enabled ? "Odpojit" : "Spojit";
+            bg: root.accent;
+            fg: white;
+            bold: true;
+            font-size: 17px;
+            height: 48px;
+            clicked => {
+                if root.enabled {
+                    root.confirm-leave = true;
+                } else if root.daemon-ok {
+                    root.connect-clicked();
+                }
+            }
+        }
+    }
+
+    if root.confirm-leave : Rectangle {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        background: #00000099;
+
+        TouchArea {
+            clicked => { root.confirm-leave = false; }
+        }
+
+        Rectangle {
+            x: 28px;
+            y: 170px;
+            width: 324px;
+            height: 236px;
+            border-radius: 16px;
+            background: root.card;
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Text {
+                    text: "Na čem chceš zůstat?";
+                    color: root.fg;
+                    font-size: 17px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Spojka uklidí všechny změny a nechá jen vybranou linku.";
+                    color: root.muted;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                AppButton {
+                    label: "Domácí Wi-Fi";
+                    bg: root.accent;
+                    fg: white;
+                    clicked => {
+                        root.confirm-leave = false;
+                        root.leave-clicked("wifi");
+                    }
+                }
+                AppButton {
+                    label: "Mobilní data";
+                    bg: root.accent;
+                    fg: white;
+                    clicked => {
+                        root.confirm-leave = false;
+                        root.leave-clicked("mobile");
+                    }
+                }
+                AppButton {
+                    label: "Nechat na systému";
+                    bg: root.chip;
+                    fg: root.chip-fg;
+                    clicked => {
+                        root.confirm-leave = false;
+                        root.leave-clicked("system");
+                    }
+                }
+            }
+        }
+    }
+}

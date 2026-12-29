@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Spojka
+Comment=Spojit domácí Wi-Fi a mobilní data
+Exec=spojka --show
+Icon=network-transmit-receive
+Terminal=false
+Categories=Network;
+StartupNotify=false

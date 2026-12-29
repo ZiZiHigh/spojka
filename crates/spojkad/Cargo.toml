@@ -1,0 +1,13 @@
+[package]
+name = "spojkad"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+libc = "0.2"
+serde_json = "1"
+spojka-core = { path = "../spojka-core" }
+tokio = { version = "1", features = ["rt", "net", "io-util", "macros", "signal", "time"] }
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy", "object-manager"] }

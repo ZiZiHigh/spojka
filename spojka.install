@@ -1,0 +1,28 @@
+post_install() {
+    if ! getent group spojka >/dev/null; then
+        groupadd --system spojka || true
+    fi
+    cat <<'EOF'
+Spojka is installed, daemon is NOT enabled automatically.
+
+  1. Edit /etc/spojka/spojka.conf (set wifi_ssid / mobile_ssid for your links).
+  2. Add yourself to the socket group and log in again:
+       sudo gpasswd -a "$USER" spojka
+  3. Start the daemon:
+       sudo systemctl enable --now spojkad.service
+  4. As your user: `spojka status`, `spojka --show`, `spojka-tray`.
+     The tray starts automatically on the next XFCE login.
+  Emergency cleanup: `sudo spojka-rescue`.
+EOF
+}
+
+post_upgrade() {
+    post_install
+}
+
+pre_remove() {
+    systemctl stop spojkad.service 2>/dev/null || true
+    if [ -x /usr/bin/spojkad ]; then
+        /usr/bin/spojkad --cleanup >/dev/null 2>&1 || true
+    fi
+}
