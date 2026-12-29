@@ -1,154 +1,173 @@
 # Spojka
 
-**Experimentalní projekt.** Spojka spojuje dvě internetové linky (domácí
-Wi-Fi + mobilní data / USB tethering) na Arch Linuxu s XFCE. Neváže pakety na
-úrovni kernelu a nepotřebuje žádný vzdálený server — vyvažuje provoz **po
-spojeních** pomocí policy routingu a nftables.
+**Experimental project.** Spojka joins two internet links (home Wi-Fi + mobile
+data / USB tethering) on Arch Linux with XFCE. It does not bond packets in the
+kernel and does not need any remote server — it balances traffic **per
+connection** using policy routing and nftables.
 
-> ⚠️ **Pozor: je to experiment, ne hotový produkt.** Funguje na mém stroji
-> (Arch + XFCE + `iwd` + `systemd-networkd`), ale ještě to chce hodně testování,
-> oprav a dodělání. Může ti to rozbít síť — proto existuje `spojka-rescue`
-> (viz [Když se něco pokazí](#když-se-něco-pokazí)). Pokud něco nefunguje,
-> otevři issue; nejcennější jsou právě reálné zkušenosti z jiného hardwaru
-> a jiných sítí.
+> ⚠️ **Warning: this is an experiment, not a finished product.** It works on
+> my machine (Arch + XFCE + `iwd` + `systemd-networkd`), but it still needs a
+> lot of testing, fixes and polish. It can break your network — that is why
+> `spojka-rescue` exists (see [When things go wrong](#when-things-go-wrong)).
+> If something does not work, open an issue; real-world reports from other
+> hardware and networks are the most valuable thing right now.
 
-## Proč to vzniklo
+> 🤖 **100% vibe-coded.** The idea, design, hardware choices and testing are
+> mine. The code was written by DeepSeek (AI) under my direction. Treat it
+> accordingly: it is an experiment, not production software, and it still has
+> plenty of rough edges and unfinished parts.
 
-Doma mám Wi-Fi, která je fajn na běžné věci, ale když stahuju velké soubory
-(modely, updaty, ISO…), je to otrava. Mobilní data přes USB tethering jsou
-často rychlejší nebo „levnější“ na gigabajty, jenže používat jen mobil je
-taky nepraktické. Chtěl jsem jednoduše stahovat přes obě linky naráz, bez
-kupování VPS a bez složitého VPN bondingu.
+## Screenshots
 
-Nápad: co kdyby se to nemuselo řešit po jednotlivých paketech, ale po
-spojeních? Každé nové TCP spojení si vybere jednu linku, další spojení zase
-tu druhou. Pro `aria2c -x4`, torrenty (spousta peer spojení) nebo Steam
-(více souběžných stahování) to funguje překvapivě dobře. Říká se tomu
-**Spojka** — protože spojuje dvě linky dohromady.
+| Dark theme | Light theme |
+|---|---|
+| ![Spojka GUI, dark theme](docs/assets/gui-dark.png) | ![Spojka GUI, light theme](docs/assets/gui-light.png) |
 
-Celý vývoj včetně chyb, slepých uliček a oprav je v
-[docs/DEVLOG.md](docs/DEVLOG.md). Není to marketing, je to deník.
+The GUI shows both links, their latency, current rates and total usage; the
+tray icon in XFCE can switch modes and send notifications.
 
-## Co to umí (a co ne)
+## Why this exists
 
-- Dvě linky: **Wi-Fi** (přes `iwd`, SSID se jen čte) a **mobil** (USB
-  tethering `rndis_host` / `cdc_ncm` / `cdc_ether` / `ipheth`, nebo hotspot
-  přes druhý Wi-Fi adaptér).
-- Každé nové spojení dostane značku jedné linky; spojení drží svou linku po
-  celou dobu života. Pořadí je deterministicky proložené, takže i malá dávka
-  spojení se rozdělí (4 spojení → 2+2, 8 → 4+4, 30 → 15+15).
-- Health checky každé 3 s; výpadek linky = nová spojení jdou živou linkou,
-  zaseknutá spojení mrtvé linky se ukončí. Když je linka zpátky, sama se vrátí.
-- Režimy `both`, `backup`, `wifi`, `mobile`; CLI `spojka`, Slint GUI, tray
-  ikona v XFCE + notifikace; `spojka-rescue` pro úklid sítě.
-- **Neumí** spojit jedno TCP spojení do dvou linek (to by chtělo VPN/VPS
-  bonding). Jedno video, jeden soubor bez podpory range requestů nebo jedno
-  pomalé spojení zůstane na jedné lince.
-- **IPv6 je při běhu Spojky odmítnuté** (aplikace se mají přepnout na IPv4).
-- Zatím jen **IPv4**, jen Arch + XFCE + `iwd` + `systemd-networkd`; sítě s
-  IPv6-only nebo captive portálem nejsou vymyšlené.
+At home I have Wi-Fi that is fine for everyday stuff, but downloading big
+files (models, updates, ISOs…) is painful. Mobile data over USB tethering is
+often faster or "cheaper" per gigabyte, but using only mobile all the time is
+impractical too. I wanted to download over both links at once — without
+renting a VPS and without a complicated VPN bonding setup.
 
-## Jak stahovat: torrenty, Steam, aria2c
+The idea: why solve it per packet when you can solve it per connection? Every
+new TCP connection picks one link, the next connection picks the other one.
+For `aria2c -x4`, torrents (lots of peer connections) or Steam (multiple
+parallel downloads) this works surprisingly well. I called it **Spojka**
+(Czech for "connection" / "link") because it joins two links together.
 
-Nejdřív pravidlo číslo jedna: **po připojení druhé linky počkej ~15 s** (než
-projde 5 zdravých health checků) a zkontroluj:
+The whole development, including mistakes, dead ends and fixes, is in
+[docs/DEVLOG.md](docs/DEVLOG.md) (Czech). It is not marketing; it is a diary.
+
+## What it does (and does not do)
+
+- Two links: **Wi-Fi** (via `iwd`, SSID is read-only) and **mobile** (USB
+  tethering via `rndis_host` / `cdc_ncm` / `cdc_ether` / `ipheth`, or a phone
+  hotspot on a second Wi-Fi adapter).
+- Every new connection gets a mark for one link and stays on that link for
+  its lifetime. The order is deterministic and interleaved, so even a small
+  batch of connections is split (4 connections → 2+2, 8 → 4+4, 30 → 15+15).
+- Health checks every 3 s; when a link dies, new connections use the live
+  link and stuck connections on the dead link are killed. When the link comes
+  back, it returns automatically.
+- Modes `both`, `backup`, `wifi`, `mobile`; CLI `spojka`, Slint GUI, XFCE tray
+  icon with notifications, and `spojka-rescue` to clean up the network.
+- **It cannot** split a single TCP connection across two links (that would
+  need VPN/VPS bonding). One video stream, one file without range support, or
+  one slow connection stays on one link.
+- **IPv6 is rejected while Spojka is active** (so apps fall back to IPv4).
+- IPv4 only, Arch + XFCE + `iwd` + `systemd-networkd` only so far; IPv6-only
+  networks and captive portals are not handled yet.
+
+## Downloading: torrents, Steam, aria2c
+
+Rule number one: **after connecting the second link, wait ~15 s** (until 5
+healthy health checks pass) and check:
 
 ```bash
 spojka status
-# nebo GUI: spojka --show
+# or the GUI: spojka --show
 ```
 
-Obě linky musí být `active` a `applied: true`. Když je jedna `failed` nebo
-`absent`, Spojka jede jen po té druhé. Spojení vytvořená **před** zapnutím
-Spojky se při aktivaci ukončí, ale spojení, která vznikla, když byla zdravá
-jen jedna linka, už na ní zůstanou — proto při změně stavu restartuj
-stahování / klienta.
+Both links must be `active` and `applied: true`. If one is `failed` or
+`absent`, Spojka only uses the other one. Connections opened **before**
+Spojka was activated are killed on activation, but connections opened while
+only one link was healthy stay on that link — so restart your download/client
+after the state changes.
 
 ### aria2c
 
 ```bash
-aria2c -d /kam/stahovat -i seznam.txt -c -j1 -x4 -s4 -k1M \
+aria2c -d /where/to/save -i list.txt -c -j1 -x4 -s4 -k1M \
   --file-allocation=none --auto-file-renaming=false \
   --auto-save-interval=10 --max-tries=0 --retry-wait=5
 ```
 
-- `-x4 -s4` = 4 spojení na soubor → typicky 2 Wi-Fi + 2 mobil.
-- Chceš víc parallelních spojení? `-x8 -s8` → cca 4+4 (nebo `-x16 -s16`).
-- Server musí podporovat HTTP Range (`Accept-Ranges: bytes`) a soubor musí
-  být aspoň `-k` velký, aby se rozdělil na segmenty. Když server range
-  nepodporuje, `aria2c` stahuje jedním spojením a pojede jen jedna linka.
-- Rychlejší linka toho stihne víc, takže poměr **přenesených dat** nemusí být
-  50/50, i když spojení jsou 2+2. To je normální.
-- Pozor na `-c` + velké soubory: když linka vypadne, `--max-tries=0
-  --retry-wait=5` pomůže, aby se stahování nevzdalo.
+- `-x4 -s4` = 4 connections per file → typically 2 Wi-Fi + 2 mobile.
+- Want more parallel connections? `-x8 -s8` → roughly 4+4 (or `-x16 -s16`).
+- The server must support HTTP Range (`Accept-Ranges: bytes`) and the file
+  must be at least `-k` big so it can be split into segments. If the server
+  does not support ranges, `aria2c` downloads over a single connection and
+  only one link is used.
+- The faster link finishes more bytes, so the **data ratio** will not be
+  50/50 even with 2+2 connections. That is normal.
+- With `-c` and large files, `--max-tries=0 --retry-wait=5` helps the
+  download survive a link failure.
 
-### Torrenty (qBittorrent / Transmission / …)
+### Torrents (qBittorrent / Transmission / …)
 
-Tady je to nejjednodušší: torrenty otevírají **mnoho spojení na různé peery**
-a každé nové spojení si vybere linku, takže se provoz rozdělí sám. Žádné
-speciální nastavení klienta netřeba.
+This is the easiest case: torrents open **many connections to different
+peers**, and every new connection picks a link, so traffic spreads on its own.
+No special client setting is needed.
 
-Na co si dát pozor:
-- Rozdělení je po spojeních, ne přesně 50/50 na datech — záleží, kolik peerů
-  a jak rychlých zrovna je.
-- Port forwarding / příchozí spojení funguje jen na jedné WAN (jednom
-  rozhraní), takže pro seedování nebudeš dostupný přes obě linky stejně.
-- Trackery a DHT vidí dvě různé veřejné IP adresy; obvykle to nevadí, ale
-  někteří trackeři/klienti mohou být zmatení.
-- Chceš, aby torrenty jely hlavně jednou linkou a zbytek druhou? To teď
-  nejde jednoduše; můžeš změnit váhy (`wifi_weight`, `mobile_weight`) nebo
-  použít režim `wifi`/`mobile` a torrent pouštět zvlášť (to je budoucnost).
+Things to keep in mind:
+- Balancing is per connection, not exactly 50/50 of bytes — it depends on how
+  many peers you have and how fast they are.
+- Port forwarding / incoming connections works only on one WAN (one
+  interface), so you will not be reachable via both links the same way when
+  seeding.
+- Trackers and DHT see two different public IP addresses; usually that is
+  fine, but some trackers/clients may get confused.
+- Want torrents mostly on one link and the rest on the other? That is not
+  simple today; you can change weights (`wifi_weight`, `mobile_weight`) or use
+  `wifi`/`mobile` mode (per-app routing is future work).
 
 ### Steam
 
-Steam stahuje z CDN přes více paralelních spojení, takže se obvykle rozdělí
-mezi obě linky samo. Když se Steam „drží“ jen jedné linky:
+Steam downloads from CDNs over several parallel connections, so it usually
+spreads across both links automatically. If Steam sticks to a single link:
 
-1. Ověř, že obě linky jsou `active` (viz výše).
-2. Stahování pozastav a zase spusť (nebo restartuj Steam) — nová spojení už
-   dostanou rozdělenou značku.
-3. Pokud Steam i tak použije jedno dlouhé spojení (HTTP/2 multiplex apod.),
-   zůstane na jedné lince. To Spojka na úrovni spojení nevyřeší.
+1. Check that both links are `active` (see above).
+2. Pause and resume the download (or restart Steam) — new connections will get
+   the split mark.
+3. If Steam still uses one long connection (HTTP/2 multiplexing etc.), it
+   stays on one link. Spojka cannot fix that at the connection level.
 
-### Ostatní provoz
+### Everything else
 
-Běžné prohlížení, aktualizace a appky fungují normálně — každé nové spojení
-se prostě přidělí jedné lince. Lokální síť (192.168.x.x, 10.x.x.x, loopback)
-jde vždy přes systémovou tabulku `main`. IPv6 se při aktivní Spojce odmítá,
-takže aplikace musí umět IPv4 fallback.
+Normal browsing, updates and apps work as usual — every new connection is
+assigned to one link. Local networks (192.168.x.x, 10.x.x.x, loopback) always
+go through the system `main` table. IPv6 is rejected while Spojka is active,
+so applications need an IPv4 fallback.
 
-## Jak to funguje (lidsky)
+## How it works (in plain words)
 
-V kernelu jsou na to tři malé stavebnice:
+There are three small building blocks in the kernel:
 
-1. **Dvě routovací tabulky** — `101` pro Wi-Fi, `102` pro mobil. V každé je
-   default route přes danou linku a její subnet.
-2. **`ip rule` podle fwmarku** — `fwmark 0x101 lookup 101`,
-   `fwmark 0x102 lookup 102`. Paket se značkou 0x101 tedy vždy odejde Wi-Fi,
-   paket se značkou 0x102 mobilem.
-3. **nftables** — při vzniku nového spojení (`ct state new`) mu nastaví
-   `ct mark` podle proložené mapy (`numgen inc mod 100 map @marks`). Další
-   pakety spojení značku převezmou. Health checky mají vlastní značky
-   (0x53500001/2) a vlastní `ip rule`, takže se jimi výpadek neplete.
+1. **Two routing tables** — `101` for Wi-Fi, `102` for mobile. Each has a
+   default route via that link and its subnet.
+2. **`ip rule` by fwmark** — `fwmark 0x101 lookup 101`,
+   `fwmark 0x102 lookup 102`. A packet marked 0x101 always leaves via Wi-Fi,
+   a packet marked 0x102 via mobile.
+3. **nftables** — when a new connection is created (`ct state new`), it sets
+   `ct mark` from an interleaved map (`numgen inc mod 100 map @marks`). The
+   rest of the connection inherits the mark. Health checks have their own
+   marks (0x53500001/2) and their own `ip rule`, so failures do not confuse
+   them.
 
-Démon `spojkad` (root, s capabilities) hlídá rozhraní přes netlink a `iwd`
-D-Bus (jen čte), každé 3 s dělá health check (TCP na `1.1.1.1:443` a
-`8.8.8.8:443`, socket svázaný s linkou a health markem) a podle stavu
-přepíná nft tabulku a pravidla. Při výpadku linky ukončí její spojení přes
-conntrack mark + `ss -K`, aby se aplikace reconnectly přes živou linku. Při
-vypnutí nebo `--cleanup` vrátí sysctly (`rp_filter`, `src_valid_mark`) a
-uklidí pravidla.
+The `spojkad` daemon (root, with capabilities) watches interfaces via netlink
+and the `iwd` D-Bus (read-only only), runs a health check every 3 s (TCP to
+`1.1.1.1:443` and `8.8.8.8:443`, socket bound to the link and a health mark)
+and switches the nft table and rules based on state. When a link fails it
+kills its connections via conntrack mark + `ss -K` so apps reconnect over the
+live link. On stop or `--cleanup` it restores sysctls (`rp_filter`,
+`src_valid_mark`) and removes the rules.
 
-Poznámka k `systemd-networkd`: ten defaultně maže cizí `ip rule`/routes při
-rekonfiguraci linky, takže balíček instaluje drop-in
-`/etc/systemd/networkd.conf.d/10-spojka.conf` a démon si pravidla navíc sám
-re-assertuje (viz [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)).
+Note about `systemd-networkd`: by default it removes foreign `ip rule`s and
+routes when reconfiguring a link, so the package installs a drop-in at
+`/etc/systemd/networkd.conf.d/10-spojka.conf` and the daemon re-asserts its
+rules itself (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), Czech).
 
-## Instalace
+## Installation
 
-Testováno na Arch Linuxu (X11 + XFCE, `iwd`, `systemd-networkd`,
-`systemd-resolved`, `nftables`, `iproute2`). NetworkManager se nepoužívá.
-Balíček se staví z repa přes `makepkg` (jako běžný uživatel, ne root):
+Tested on Arch Linux (X11 + XFCE, `iwd`, `systemd-networkd`,
+`systemd-resolved`, `nftables`, `iproute2`). NetworkManager is not used.
+The package is built from the repo with `makepkg` (as a regular user, not
+root):
 
 ```bash
 cd ~/spojka
@@ -156,97 +175,101 @@ makepkg -f
 sudo pacman -U spojka-0.1.0-2-x86_64.pkg.tar.zst
 ```
 
-Balíček nainstaluje:
+The package installs:
 
 - `/usr/bin/spojkad`, `/usr/bin/spojka`, `/usr/bin/spojka-tray`,
   `/usr/bin/spojka-rescue`,
 - `/usr/lib/systemd/system/spojkad.service` (capabilities
-  `CAP_NET_ADMIN` + `CAP_NET_RAW`, běží jako `root:spojka`, socket
+  `CAP_NET_ADMIN` + `CAP_NET_RAW`, runs as `root:spojka`, socket
   `/run/spojka/spojka.sock` 0660),
-- `/etc/spojka/spojka.conf` — šablona konfigurace (`backup=`, při upgradu
-  vznikne `.pacnew`),
-- `/etc/systemd/networkd.conf.d/10-spojka.conf` — vypne mazání cizích rout a
-  rules networkd (projeví se po restartu networkd / rebootu),
-- `.desktop` a autostart tray pro XFCE, dokumentaci v `/usr/share/doc/spojka/`.
+- `/etc/spojka/spojka.conf` — config template (`backup=`, upgrade creates
+  `.pacnew`),
+- `/etc/systemd/networkd.conf.d/10-spojka.conf` — disables networkd's foreign
+  route/rule cleanup (takes effect after networkd restart / reboot),
+- `.desktop` and tray autostart for XFCE, documentation in
+  `/usr/share/doc/spojka/`.
 
-Službu balíček sám nezapne. Po instalaci:
+The package does not enable the service by itself. After installing:
 
 ```bash
-# 1) Uprav config: wifi_ssid musí odpovídat tvé domácí Wi-Fi,
-#    pro USB tethering stačí mobile_weight (auto-detekce podle driveru),
-#    pro hotspot přes druhý Wi-Fi adaptér doplň mobile_ssid.
+# 1) Edit config: wifi_ssid must match your home Wi-Fi.
+#    For USB tethering, mobile_weight alone is enough (driver auto-detect);
+#    for a hotspot on a second Wi-Fi adapter add mobile_ssid.
 sudoedit /etc/spojka/spojka.conf
 
-# 2) Přidej se do skupiny spojka a odhlas se/přihlas do XFCE
+# 2) Add yourself to the spojka group and log out/in to XFCE
 sudo gpasswd -a "$USER" spojka
 id -nG
 
-# 3) Spusť démona
+# 3) Start the daemon
 sudo systemctl enable --now spojkad.service
 systemctl status spojkad.service
 journalctl -u spojkad.service -f
 
-# 4) Uživatelsky
+# 4) As your user
 spojka status
-spojka --show        # GUI okno
-spojka-tray          # ikona v tray (autostart po přihlášení)
+spojka --show        # GUI window
+spojka-tray          # tray icon (autostarts on login)
 ```
 
-Příklad konfigurace (`examples/spojka.conf`):
+Example config (`examples/spojka.conf`):
 
 ```ini
 wifi_iface = wlan5
-wifi_ssid = MojeDomaciWiFi
+wifi_ssid = MyHomeWiFi
 wifi_weight = 50
 
-# USB tethering se pozná automaticky podle driveru (rndis_host, cdc_ncm, ...).
-# Pro hotspot přes druhý Wi-Fi adaptér odkomentuj a nastav SSID:
-# mobile_ssid = MujHotspot
+# USB tethering is auto-detected by driver (rndis_host, cdc_ncm, ...).
+# For a hotspot on a second Wi-Fi adapter, uncomment and set the SSID:
+# mobile_ssid = MyHotspot
 mobile_weight = 50
 
 reject_ipv6 = true
 ```
 
-`wifi_iface`/`mobile_iface` jsou jen preference — čísla `wlan5`/`wlan6` se po
-restartu nebo přepojení USB mění, proto se linka hledá podle SSID (nebo
-v statickém režimu podle gateway). Odinstalování:
+`wifi_iface`/`mobile_iface` are only preferences — `wlan5`/`wlan6` numbers
+change across reboots or USB re-plugs, so links are matched by SSID (or by
+gateway in static mode). Uninstall:
 
 ```bash
 sudo systemctl disable --now spojkad.service
 sudo pacman -R spojka
-# skupina spojka a /etc/spojka/spojka.conf zůstávají, smaž ručně pokud chceš
+# group spojka and /etc/spojka/spojka.conf stay behind; remove them manually if you want
 ```
 
-## Ovládání
+## Usage
 
 ```bash
-spojka status              # JSON stav (linky, marky, zdraví, latence)
-spojka on | off            # zapnout / vypnout Spojku (off jen uklidí pravidla)
+spojka status              # JSON status (links, marks, health, latency)
+spojka on | off            # enable / disable Spojka (off only removes rules)
 spojka mode both           # both | backup | wifi | mobile
-spojka leave wifi          # system | wifi | mobile (uklidí a nechá jen vybranou)
+spojka leave wifi          # system | wifi | mobile (clean up, leave only one link)
 spojka --show              # GUI
-spojka-tray                # tray ikona + notifikace
+spojka-tray                # tray icon + notifications
 ```
 
-`leave` přidá vybrané lince dočasnou default routu s metrikou 5 a po jejím
-zmizení ji samo uklidí. Socket přijímá jen pevně dané příkazy
-(`status`, `on`, `off`, `mode …`, `leave …`), nic jiného.
+`leave` adds a temporary default route with metric 5 for the chosen link and
+removes it automatically when the link disappears. The socket accepts only a
+fixed set of commands (`status`, `on`, `off`, `mode …`, `leave …`); anything
+else is rejected.
 
-## Když se něco pokazí
+## When things go wrong
 
-Nejdřív nouzový úklid (funguje bez internetu, jen odstraní změny Spojky):
+First, run the emergency cleanup (works offline, only removes Spojka's
+changes):
 
 ```bash
-sudo spojka-rescue        # nainstalovaný balíček
-sudo ./scripts/rescue.sh  # z repa
+sudo spojka-rescue        # installed package
+sudo ./scripts/rescue.sh  # from the repo
 ```
 
-Zastaví `spojkad`, smaže nft tabulku `inet spojka`, `ip rule` priority
-1101/1102/2101/2102, vyprázdní tabulky 101/102, vrátí sysctly z
-`/run/spojka/sysctl/`, smaže `/run/spojka` a restartuje `iwd` a
-`systemd-networkd`. Víc v [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+It stops `spojkad`, deletes the `inet spojka` nft table, `ip rule` priorities
+1101/1102/2101/2102, flushes tables 101/102, restores sysctls from
+`/run/spojka/sysctl/`, removes `/run/spojka` and restarts `iwd` and
+`systemd-networkd`. More in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+(Czech).
 
-Rychlé diagnostické kontroly:
+Quick diagnostic checks:
 
 ```bash
 ip rule show | grep -E '1101|1102|2101|2102'
@@ -255,72 +278,76 @@ sudo nft list table inet spojka
 journalctl -u spojkad.service -n 50 --no-pager
 ```
 
-## Co je hotové a co ještě chybí
+## What is done and what is still missing
 
-Hotové (fáze 0–5): průzkum prostředí, `spojka-core` (generování pravidel +
-testy), `spojkad` (detekce linek, health checky, failover, socket, `--test`,
-`--cleanup`), CLI + Slint GUI + tray, režimy/odpojení, PKGBUILD + systemd
-služba + `spojka-rescue` + dokumentace.
+Done (phases 0–5): environment survey, `spojka-core` (rule generation +
+tests), `spojkad` (link detection, health checks, failover, socket, `--test`,
+`--cleanup`), CLI + Slint GUI + tray, modes/leave, PKGBUILD + systemd service
++ `spojka-rescue` + documentation.
 
-**Chybí / bolí (a proto je to experiment):**
+**Missing / rough (and why this is an experiment):**
 
-- Fáze 6: diagnostika (`diag`), kontrola internetu po zapnutí, genmon modul
-  „spojka panel“, historie přepínání, fronta operací, výběr domácí Wi-Fi /
-  hotspotu v GUI.
-- **Žádný paketový bonding** — jedno spojení = jedna linka. Na to by byl
-  potřeba VPN server (WireGuard/OpenMPTCProuter apod.) nebo per-app routing
-  (jen vybrané aplikace přes obě linky) — zatím neřešeno.
-- IPv6 se odmítá, nevyvažuje; IPv6-only sítě nefungují.
-- Ladění jen na jednom stroji (AMD FX-6350, dva USB Wi-Fi adaptéry + USB
-  tethering); jiné drivery/karty/sítě mohou zlobit.
-- GUI je jednoduché, tray občas potřebuje `xfce4-notifyd`, chybí spousta
-  drobností (ikony, překlady, nastavení).
-- Arch balíček není v AUR/repu, build z repa trvá přes `makepkg` (LTO).
-- Dokumentace je česky, kód/komentáře anglicky; chybí anglické README pro
-  širší publikum.
-- Může se měnit chování `systemd-networkd`, `iwd` a kernelu — projekt je
-  mladý a rozbitý edge-case se může objevit kdykoli.
+- Phase 6: diagnostics (`diag`), internet check after enabling, a
+  `spojka panel` genmon module, failover history, an operation queue, and
+  home Wi-Fi/hotspot selection in the GUI.
+- **No packet-level bonding** — one connection = one link. That would need a
+  VPN server (WireGuard/OpenMPTCProuter etc.) or per-app routing (only
+  selected apps over both links) — not solved yet.
+- IPv6 is rejected, not balanced; IPv6-only networks do not work.
+- Only debugged on one machine (AMD FX-6350, two USB Wi-Fi adapters + USB
+  tethering); other drivers/cards/networks may misbehave.
+- The GUI is simple, the tray sometimes needs `xfce4-notifyd`, and lots of
+  small things are missing (icons, translations, settings).
+- The Arch package is not in AUR/official repos; building from the repo via
+  `makepkg` takes a while (LTO).
+- Documentation in `docs/` is currently Czech; an English translation is
+  welcome. Code and comments are in English.
+- Behaviour of `systemd-networkd`, `iwd` and the kernel can change — this is
+  a young project and edge cases can show up at any time.
 
-## Vývoj a testy
+## Development and tests
 
 ```bash
 cargo fmt --all
 cargo clippy --all-targets -- -D warnings
-cargo test --all          # 43 unit + nft syntax testů
-./tests/netns.sh          # rootless netns integrace (325 kontrol, debug i release)
+cargo test --all          # 43 unit + nft syntax tests
+./tests/netns.sh          # rootless netns integration (325 checks, debug + release)
 bash -n scripts/rescue.sh spojka.install PKGBUILD
 makepkg -f
 ```
 
-`tests/netns.sh` běží bez rootu v síťovém namespace (`unshare -rn`), vytvoří
-dvě veth linky s `tc`, spustí `spojkad` a testuje rozdělení spojení, health
-failover, výpadky, `off`/`on`, režimy, `leave`, `--test`, `SIGTERM`/`SIGKILL`
-i obnovu pravidel po jejich smazání cizím správcem. Podrobnosti:
-[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+`tests/netns.sh` runs without root in a network namespace (`unshare -rn`),
+creates two veth links with `tc`, starts `spojkad` and tests connection
+splitting, health failover, link loss, `off`/`on`, modes, `leave`, `--test`,
+`SIGTERM`/`SIGKILL`, and recovery of rules after they are deleted by another
+manager. Details: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (Czech).
 
-Struktura:
+Repository layout:
 
 ```
-crates/spojka-core/   čistá logika: pravidla, config, IPC, detekce, events
-crates/spojkad/       démon: apply, netlink, iwd, health, connections
+crates/spojka-core/   pure logic: rules, config, IPC, detection, events
+crates/spojkad/       daemon: apply, netlink, iwd, health, connections
 crates/spojka/        Slint GUI + CLI
-crates/spojka-tray/   tray ikona (ksni) + notifikace
-scripts/rescue.sh     nouzový úklid sítě
-packaging/            systemd unit, .desktop, config šablony, networkd drop-in
-tests/netns.sh        rootless netns integrační test
-docs/                 architektura, vývoj, troubleshooting, deník, fáze 0
+crates/spojka-tray/   tray icon (ksni) + notifications
+scripts/rescue.sh     emergency network cleanup
+packaging/            systemd unit, .desktop files, config templates, networkd drop-in
+tests/netns.sh        rootless netns integration test
+docs/                 architecture, development, troubleshooting, devlog, phase 0
+docs/assets/          GUI screenshots
 ```
 
-## Řešení problémů a přispívání
+## Troubleshooting and contributing
 
-- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — co zkontrolovat při
-  rozbité síti, proč se občas ztratí `ip rule`, známá omezení.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — přesné značky, priority,
-  nft pravidla, chování za výpadku.
-- Issue / PR jsou vítané. Nejvíc pomůže: hardware, výstup `spojka status`,
-  `ip rule`, `nft list table inet spojka` a kousek `journalctl -u spojkad`.
-  Je to hobby experiment bez jakékoliv záruky — používej na vlastní riziko.
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — what to check when the
+  network is broken, why `ip rule` sometimes disappears, known limitations
+  (Czech).
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — exact marks, priorities, nft
+  rules, failover behaviour (Czech).
+- Issues and PRs are welcome. The most helpful reports include: hardware,
+  `spojka status` output, `ip rule`, `nft list table inet spojka` and a bit of
+  `journalctl -u spojkad`. This is a hobby experiment with no warranty — use
+  it at your own risk.
 
-## Licence
+## License
 
-MIT (viz [LICENSE](LICENSE)). Autor: [ZiZiHigh](https://github.com/ZiZiHigh).
+MIT (see [LICENSE](LICENSE)). Author: [ZiZiHigh](https://github.com/ZiZiHigh).
