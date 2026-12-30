@@ -121,6 +121,23 @@ export component MainWindow inherits Window {
 
     in-out property <bool> confirm-leave: false;
 
+    in-out property <string> current-lang: "cs";
+    in-out property <string> txt-total-speed: "Celková rychlost";
+    in-out property <string> txt-wifi-title: "Wi-Fi";
+    in-out property <string> txt-mobile-title: "Mobil";
+    in-out property <string> txt-btn-both: "Obě";
+    in-out property <string> txt-btn-backup: "Záloha";
+    in-out property <string> txt-btn-wifi: "Wi-Fi";
+    in-out property <string> txt-btn-mobile: "Data";
+    in-out property <string> txt-disconnect: "Odpojit";
+    in-out property <string> txt-connect: "Spojit";
+    in-out property <string> txt-leave-title: "Na čem chceš zůstat?";
+    in-out property <string> txt-leave-desc: "Spojka uklidí všechny změny a nechá jen vybranou linku.";
+    in-out property <string> txt-leave-wifi: "Domácí Wi-Fi";
+    in-out property <string> txt-leave-mobile: "Mobilní data";
+    in-out property <string> txt-leave-system: "Nechat na systému";
+
+    callback lang-clicked(string);
     callback connect-clicked();
     callback mode-clicked(string);
     callback leave-clicked(string);
@@ -148,6 +165,31 @@ export component MainWindow inherits Window {
                 font-size: 22px;
                 font-weight: 700;
             }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: center;
+                for lang in ["cs", "en", "de"]: Rectangle {
+                    width: 26px;
+                    height: 20px;
+                    border-radius: 6px;
+                    background: root.current-lang == lang ? root.accent : root.chip;
+                    Text {
+                        text: lang == "cs" ? "CZ" : (lang == "en" ? "EN" : "DE");
+                        color: root.current-lang == lang ? white : root.chip-fg;
+                        font-size: 10px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.current-lang = lang;
+                            root.lang-clicked(lang);
+                        }
+                    }
+                }
+            }
             Rectangle { horizontal-stretch: 1; }
             Text {
                 text: root.status-line;
@@ -167,7 +209,7 @@ export component MainWindow inherits Window {
                 HorizontalLayout {
                     spacing: 8px;
                     Text {
-                        text: "Celková rychlost";
+                        text: root.txt-total-speed;
                         color: root.muted;
                         font-size: 12px;
                     }
@@ -194,7 +236,7 @@ export component MainWindow inherits Window {
         }
 
         LinkCard {
-            title: "Wi-Fi";
+            title: root.txt-wifi-title;
             state-label: root.wifi-state;
             detail: root.wifi-detail;
             rates: root.wifi-rates;
@@ -209,7 +251,7 @@ export component MainWindow inherits Window {
         }
 
         LinkCard {
-            title: "Mobil";
+            title: root.txt-mobile-title;
             state-label: root.mobile-state;
             detail: root.mobile-detail;
             rates: root.mobile-rates;
@@ -231,7 +273,7 @@ export component MainWindow inherits Window {
                 border-radius: 16px;
                 background: root.mode == "both" ? root.accent : root.chip;
                 Text {
-                    text: "Obě";
+                    text: root.txt-btn-both;
                     color: root.mode == "both" ? white : root.chip-fg;
                     font-size: 12px;
                     font-weight: 600;
@@ -248,7 +290,7 @@ export component MainWindow inherits Window {
                 border-radius: 16px;
                 background: root.mode == "backup" ? root.accent : root.chip;
                 Text {
-                    text: "Záloha";
+                    text: root.txt-btn-backup;
                     color: root.mode == "backup" ? white : root.chip-fg;
                     font-size: 12px;
                     font-weight: 600;
@@ -265,7 +307,7 @@ export component MainWindow inherits Window {
                 border-radius: 16px;
                 background: root.mode == "wifi" ? root.accent : root.chip;
                 Text {
-                    text: "Wi-Fi";
+                    text: root.txt-btn-wifi;
                     color: root.mode == "wifi" ? white : root.chip-fg;
                     font-size: 12px;
                     font-weight: 600;
@@ -282,7 +324,7 @@ export component MainWindow inherits Window {
                 border-radius: 16px;
                 background: root.mode == "mobile" ? root.accent : root.chip;
                 Text {
-                    text: "Data";
+                    text: root.txt-btn-mobile;
                     color: root.mode == "mobile" ? white : root.chip-fg;
                     font-size: 12px;
                     font-weight: 600;
@@ -299,7 +341,7 @@ export component MainWindow inherits Window {
         Rectangle { vertical-stretch: 1; }
 
         AppButton {
-            label: root.enabled ? "Odpojit" : "Spojit";
+            label: root.enabled ? root.txt-disconnect : root.txt-connect;
             bg: root.accent;
             fg: white;
             bold: true;
@@ -337,21 +379,21 @@ export component MainWindow inherits Window {
                 padding: 16px;
                 spacing: 10px;
                 Text {
-                    text: "Na čem chceš zůstat?";
+                    text: root.txt-leave-title;
                     color: root.fg;
                     font-size: 17px;
                     font-weight: 700;
                     horizontal-alignment: center;
                 }
                 Text {
-                    text: "Spojka uklidí všechny změny a nechá jen vybranou linku.";
+                    text: root.txt-leave-desc;
                     color: root.muted;
                     font-size: 12px;
                     horizontal-alignment: center;
                     wrap: word-wrap;
                 }
                 AppButton {
-                    label: "Domácí Wi-Fi";
+                    label: root.txt-leave-wifi;
                     bg: root.accent;
                     fg: white;
                     clicked => {
@@ -360,7 +402,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 AppButton {
-                    label: "Mobilní data";
+                    label: root.txt-leave-mobile;
                     bg: root.accent;
                     fg: white;
                     clicked => {
@@ -369,7 +411,7 @@ export component MainWindow inherits Window {
                     }
                 }
                 AppButton {
-                    label: "Nechat na systému";
+                    label: root.txt-leave-system;
                     bg: root.chip;
                     fg: root.chip-fg;
                     clicked => {

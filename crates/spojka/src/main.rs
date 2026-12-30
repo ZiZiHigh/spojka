@@ -1,9 +1,12 @@
+rust_i18n::i18n!("locales", fallback = "cs");
+
 slint::include_modules!();
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use rust_i18n::t;
 use slint::ComponentHandle;
 use spojka_core::events::LinkKind;
 use spojka_core::ipc::{Command, LeaveTarget, Mode, Reply, Status, request, socket_path};
@@ -242,6 +245,7 @@ struct GuiState {
     wifi: IfaceMetric,
     mobile: IfaceMetric,
     history: VecDeque<f64>,
+    last_status: Option<Status>,
 }
 
 fn read_netdev(iface: &str) -> Option<(u64, u64)> {
@@ -301,11 +305,11 @@ fn card_view(status: Option<&Status>, id: LinkKind, rates: (f64, f64), usage: u6
     let present = link.is_some_and(|l| l.state != "absent");
     let online = enabled && link.is_some_and(|l| l.healthy && l.state == "active");
     let state = match (status, link) {
-        (None, _) => "démon neběží".to_string(),
-        (Some(s), _) if !s.enabled => "vypnuto".to_string(),
-        (_, Some(l)) if l.state == "active" && l.healthy => "aktivní".to_string(),
-        (_, Some(l)) if l.state == "failed" => "výpadek".to_string(),
-        _ => "nepřítomná".to_string(),
+        (None, _) => t!("state_daemon_down").to_string(),
+        (Some(s), _) if !s.enabled => t!("sstate_off").to_string(),
+        (_, Some(l)) if l.state == "active" && l.healthy => t!("state_active").to_string(),
+        (_, Some(l)) if l.state == "failed" => t!("state_failed").to_string(),
+        _ => t!("state_absent").to_string(),
     };
     let detail = match link.and_then(|l| l.iface.as_deref()) {
         Some(iface) => {
@@ -316,7 +320,7 @@ fn card_view(status: Option<&Status>, id: LinkKind, rates: (f64, f64), usage: u6
                 .unwrap_or_else(|| "—".into());
             format!("{iface}  ·  ping {ping}")
         }
-        None => "žádné rozhraní".into(),
+        None => t!("no_iface").into(),
     };
     CardView {
         state,
@@ -352,7 +356,25 @@ fn graph_path(history: &VecDeque<f64>) -> String {
     }
 }
 
+fn apply_translations(ui: &MainWindow) {
+    ui.set_txt_total_speed(t!("total_speed").as_ref().into());
+    ui.set_txt_wifi_title(t!("link_wifi").as_ref().into());
+    ui.set_txt_mobile_title(t!("link_mobile").as_ref().into());
+    ui.set_txt_btn_both(t!("btn_both").as_ref().into());
+    ui.set_txt_btn_backup(t!("btn_backup").as_ref().into());
+    ui.set_txt_btn_wifi(t!("btn_wifi").as_ref().into());
+    ui.set_txt_btn_mobile(t!("btn_mobile").as_ref().into());
+    ui.set_txt_disconnect(t!("btn_disconnect").as_ref().into());
+    ui.set_txt_connect(t!("btn_connect").as_ref().into());
+    ui.set_txt_leave_title(t!("leave_title").as_ref().into());
+    ui.set_txt_leave_desc(t!("leave_desc").as_ref().into());
+    ui.set_txt_leave_wifi(t!("leave_wifi").as_ref().into());
+    ui.set_txt_leave_mobile(t!("leave_mobile").as_ref().into());
+    ui.set_txt_leave_system(t!("leave_system").as_ref().into());
+}
+
 fn apply_view(ui: &MainWindow, status: Option<Status>, state: &mut GuiState) {
+    state.last_status = status.clone();
     let now = Instant::now();
     let wifi_iface = status
         .as_ref()
@@ -383,23 +405,23 @@ fn apply_view(ui: &MainWindow, status: Option<Status>, state: &mut GuiState) {
             .into(),
     );
     let status_line = match &status {
-        None => "Démon neběží".to_string(),
+        None => t!("daemon_down").to_string(),
         Some(s) if !s.enabled => match &s.leave {
-            Some(leave) if leave == "wifi" => "Odpojeno · Wi-Fi".into(),
-            Some(leave) if leave == "mobile" => "Odpojeno · mobil".into(),
-            _ => "Vypnuto".into(),
+            Some(leave) if leave == "wifi" => t!("disconnected_wifi").into(),
+            Some(leave) if leave == "mobile" => t!("disconnected_mobile").into(),
+            _ => t!("off").into(),
         },
         Some(s) => {
             let mode = match s.mode {
-                Mode::Both => "obě linky",
-                Mode::Backup => "záloha",
-                Mode::Wifi => "jen Wi-Fi",
-                Mode::Mobile => "jen data",
+                Mode::Both => t!("mode_both"),
+                Mode::Backup => t!("mode_backup"),
+                Mode::Wifi => t!("mode_wifi"),
+                Mode::Mobile => t!("mode_mobile"),
             };
             if s.applied {
-                format!("Aktivní · {mode}")
+                format!("{} · {mode}", t!("status_active"))
             } else {
-                format!("Bez zdravé linky · {mode}")
+                format!("{} · {mode}", t!("status_no_healthy"))
             }
         }
     };
@@ -431,6 +453,22 @@ fn run_gui() -> i32 {
         }
     };
     ui.set_light(detect_light_theme());
+    rust_i18n::set_locale("cs");
+    apply_translations(&ui);
+
+    let state = Arc::new(Mutex::new(GuiState::default()));
+    let ui_weak_lang = ui.as_weak();
+    let state_lang = Arc::clone(&state);
+    ui.on_lang_clicked(move |lang| {
+        rust_i18n::set_locale(&lang);
+        if let Some(ui) = ui_weak_lang.upgrade() {
+            apply_translations(&ui);
+            if let Ok(mut st) = state_lang.lock() {
+                let last = st.last_status.clone();
+                apply_view(&ui, last, &mut st);
+            }
+        }
+    });
 
     let socket = socket_path();
     let s = socket.clone();
@@ -449,7 +487,6 @@ fn run_gui() -> i32 {
     });
 
     let ui_weak = ui.as_weak();
-    let state = Arc::new(Mutex::new(GuiState::default()));
     std::thread::spawn(move || {
         loop {
             let status = request(&socket, Command::Status)

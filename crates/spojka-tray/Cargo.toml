@@ -10,3 +10,4 @@ ksni = "0.4.0"
 notify-rust = { version = "4.19.1", default-features = false, features = ["d"] }
 spojka-core = { version = "0.1.0", path = "../spojka-core" }
 tokio = { version = "1.55.1", features = ["rt", "macros", "time"] }
+rust-i18n = "3"
