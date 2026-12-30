@@ -4,6 +4,8 @@
 //! sends notifications on link changes. It never changes network state
 //! directly; menu/actions only send fixed commands to spojkad.
 
+rust_i18n::i18n!("locales", fallback = "cs");
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -11,6 +13,7 @@ use std::time::{Duration, Instant};
 use ksni::menu::{CheckmarkItem, MenuItem, StandardItem, Submenu};
 use ksni::{Tray, TrayMethods};
 use notify_rust::{Notification, Timeout};
+use rust_i18n::t;
 use spojka_core::events::{Notice, NoticeTracker, effective_links, same_public_ip};
 use spojka_core::ipc::{Command, LeaveTarget, Mode, Status, request, socket_path};
 
@@ -41,6 +44,7 @@ struct SpojkaTray {
     summary: String,
     enabled: bool,
     mode: Mode,
+    last_status: Option<Status>,
 }
 
 fn make_icon(color: [u8; 3]) -> ksni::Icon {
@@ -197,32 +201,32 @@ fn tray_state(status: Option<&Status>) -> TrayState {
 
 fn summary(status: Option<&Status>) -> String {
     let Some(status) = status else {
-        return "Démon neběží".into();
+        return t!("daemon_down").into();
     };
     if !status.enabled {
         return match status.leave.as_deref() {
-            Some("wifi") => "Odpojeno · preferuje Wi-Fi".into(),
-            Some("mobile") => "Odpojeno · preferuje mobil".into(),
-            _ => "Vypnuto".into(),
+            Some("wifi") => t!("disconnected_wifi").into(),
+            Some("mobile") => t!("disconnected_mobile").into(),
+            _ => t!("off").into(),
         };
     }
     let mode = match status.mode {
-        Mode::Both => "obě linky",
-        Mode::Backup => "záloha",
-        Mode::Wifi => "jen Wi-Fi",
-        Mode::Mobile => "jen data",
+        Mode::Both => t!("mode_both"),
+        Mode::Backup => t!("mode_backup"),
+        Mode::Wifi => t!("mode_wifi"),
+        Mode::Mobile => t!("mode_mobile"),
     };
     let mut parts = Vec::new();
-    for (id, label) in [("wifi", "Wi-Fi"), ("mobile", "Mobil")] {
+    for (id, label_key) in [("wifi", "link_wifi"), ("mobile", "link_mobile")] {
         if let Some(link) = status.link(id) {
             let state = if link.healthy && link.state == "active" {
-                "aktivní"
+                t!("state_active")
             } else if link.state == "failed" {
-                "výpadek"
+                t!("state_failed")
             } else {
-                "nepřítomná"
+                t!("state_absent")
             };
-            parts.push(format!("{label}: {state}"));
+            parts.push(format!("{}: {state}", t!(label_key)));
         }
     }
     if parts.is_empty() {
@@ -237,6 +241,7 @@ fn update_tray(tray: &mut SpojkaTray, status: Option<&Status>) {
     tray.summary = summary(status);
     tray.enabled = status.is_some_and(|s| s.enabled);
     tray.mode = status.map(|s| s.mode).unwrap_or(Mode::Both);
+    tray.last_status = status.cloned();
 }
 
 impl Tray for SpojkaTray {
@@ -282,7 +287,7 @@ impl Tray for SpojkaTray {
             .into(),
             MenuItem::Separator,
             StandardItem {
-                label: "Otevřít Spojku".into(),
+                label: t!("menu_open").into(),
                 icon_name: "window-new".into(),
                 activate: Box::new(|_, _| open_gui()),
                 ..Default::default()
@@ -299,9 +304,9 @@ impl Tray for SpojkaTray {
         items.push(
             StandardItem {
                 label: if self.enabled {
-                    "Odpojit".into()
+                    t!("menu_disconnect").into()
                 } else {
-                    "Spojit".into()
+                    t!("menu_connect").into()
                 },
                 icon_name: if self.enabled {
                     "network-offline".into()
@@ -327,7 +332,7 @@ impl Tray for SpojkaTray {
             let socket = mode_socket.clone();
             mode_items.push(
                 CheckmarkItem {
-                    label: label.into(),
+                    label: t!(label).into(),
                     checked: self.mode == mode,
                     activate: Box::new(move |tray: &mut Self, _| {
                         tray.mode = mode;
@@ -340,7 +345,7 @@ impl Tray for SpojkaTray {
         }
         items.push(
             Submenu {
-                label: "Režim".into(),
+                label: t!("menu_mode").into(),
                 submenu: mode_items,
                 ..Default::default()
             }
@@ -350,7 +355,7 @@ impl Tray for SpojkaTray {
         let leave_socket = self.socket.clone();
         items.push(
             StandardItem {
-                label: "Odpojit a nechat na systému".into(),
+                label: t!("menu_leave_system").into(),
                 enabled: self.enabled,
                 activate: Box::new(move |_, _| {
                     spawn_command(leave_socket.clone(), Command::Leave(LeaveTarget::System));
@@ -359,10 +364,34 @@ impl Tray for SpojkaTray {
             }
             .into(),
         );
+        let current_locale = rust_i18n::locale().to_string();
+        let mut lang_items: Vec<MenuItem<Self>> = Vec::new();
+        for (code, label) in [("cs", "Čeština"), ("en", "English"), ("de", "Deutsch")] {
+            lang_items.push(
+                CheckmarkItem {
+                    label: label.into(),
+                    checked: current_locale == code,
+                    activate: Box::new(move |tray: &mut Self, _| {
+                        rust_i18n::set_locale(code);
+                        tray.summary = summary(tray.last_status.as_ref());
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+        items.push(
+            Submenu {
+                label: t!("menu_language").into(),
+                submenu: lang_items,
+                ..Default::default()
+            }
+            .into(),
+        );
         items.push(MenuItem::Separator);
         items.push(
             StandardItem {
-                label: "Ukončit tray".into(),
+                label: t!("menu_quit").into(),
                 icon_name: "application-exit".into(),
                 activate: Box::new(|_, _| std::process::exit(0)),
                 ..Default::default()
@@ -415,13 +444,15 @@ async fn poll_loop(tray_handle: ksni::Handle<SpojkaTray>, socket: PathBuf) {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
+    rust_i18n::set_locale("cs");
     let socket = socket_path();
     let tray = SpojkaTray {
         socket: socket.clone(),
         state: TrayState::DaemonDown,
-        summary: "Démon neběží".into(),
+        summary: t!("daemon_down").into(),
         enabled: false,
         mode: Mode::Both,
+        last_status: None,
     };
     let handle = match tray.spawn().await {
         Ok(handle) => handle,

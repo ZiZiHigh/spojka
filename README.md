@@ -19,12 +19,13 @@ connection** using policy routing and nftables.
 
 ## Screenshots
 
-| Dark theme | Light theme |
-|---|---|
-| ![Spojka GUI, dark theme](docs/assets/gui-dark.png) | ![Spojka GUI, light theme](docs/assets/gui-light.png) |
+| Dark theme |
+|---|
+| ![Spojka GUI, dark theme](docs/assets/gui-dark.png) |
 
-The GUI shows both links, their latency, current rates and total usage; the
-tray icon in XFCE can switch modes and send notifications.
+The GUI shows both links, their latency, current rates, total usage, and
+supports live language switching (**CZ / EN / DE**); the tray icon in XFCE
+can switch modes, change language, and send notifications.
 
 ## Why this exists
 
@@ -54,8 +55,9 @@ The whole development, including mistakes, dead ends and fixes, is in
 - Health checks every 3 s; when a link dies, new connections use the live
   link and stuck connections on the dead link are killed. When the link comes
   back, it returns automatically.
-- Modes `both`, `backup`, `wifi`, `mobile`; CLI `spojka`, Slint GUI, XFCE tray
-  icon with notifications, and `spojka-rescue` to clean up the network.
+- Modes `both`, `backup`, `wifi`, `mobile`; CLI `spojka`, Slint GUI and XFCE
+  tray icon with notifications and live language switching (Czech, English,
+  German via `rust-i18n`), plus `spojka-rescue` to clean up the network.
 - **It cannot** split a single TCP connection across two links (that would
   need VPN/VPS bonding). One video stream, one file without range support, or
   one slow connection stays on one link.
