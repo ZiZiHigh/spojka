@@ -19,9 +19,9 @@ connection** using policy routing and nftables.
 
 ## Screenshots
 
-| Dark theme | Light theme |
-|---|---|
-| ![Spojka GUI, dark theme](docs/assets/gui-dark.png)
+| Dark theme |
+|---|
+| ![Spojka GUI, dark theme](docs/assets/gui-dark.png) |
 
 The GUI shows both links, their latency, current rates, total usage, and
 supports live language switching (**CZ / EN / DE**); the tray icon in XFCE
